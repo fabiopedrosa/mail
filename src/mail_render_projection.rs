@@ -316,6 +316,7 @@ pub(super) fn apply_email(
     html.hash(&mut hash);
     let key = (hash.finish(), allow_remote_images);
     if same_message && email_renderer.borrow().loaded_key == Some(key) {
+        crate::open_timings::unchanged();
         return Ok(());
     }
     let blocked = renderer::has_remote_images(html) && !allow_remote_images;
@@ -353,6 +354,7 @@ pub(super) fn apply_email(
     let prepared = match prepare_result {
         Ok(prepared) => prepared,
         Err(error) => {
+            crate::open_timings::failed(&error);
             email_renderer.borrow_mut().clear();
             clear_reader_projection(host);
             reader.set_notice(error.into());
@@ -361,6 +363,9 @@ pub(super) fn apply_email(
         }
     };
     reader.set_available(true);
+    if !email.body_pending && email.html.is_some() {
+        crate::open_timings::prepared(email.id, html.len(), use_wgpu);
+    }
     // Publish readable text independently of the raster surface.
     let plain_text = prepared.plain_text.clone();
 
@@ -380,6 +385,7 @@ pub(super) fn apply_email(
                 Ok(Some(frame)) => frame,
                 Ok(None) => return Ok(()),
                 Err(error) => {
+                    crate::open_timings::failed(&error);
                     clear_reader_projection(host);
                     reader.set_notice(error.into());
                     ui.set_text_mode(true);
@@ -396,6 +402,8 @@ pub(super) fn apply_email(
         ui.set_selected_plain_text(plain_text.into());
         update_email_selection(host, email_renderer);
         apply_cpu_frame(host, rendered);
+        let (loading, ready, failed, blocked) = email_renderer.borrow().resource_counts();
+        crate::open_timings::resources(loading, ready, failed, blocked);
         return Ok(());
     }
 
@@ -464,6 +472,7 @@ pub(super) fn apply_cpu_frame(host: &ReaderRef, rendered: RenderedEmail) {
     }
     host.app()
         .set_render_status(UiMessage::plain("Message ready."));
+    crate::open_timings::frame();
     if let Some(start) = start {
         eprintln!(
             "email Slint model update: {:.2}ms",
@@ -500,6 +509,10 @@ pub(super) fn open_email_link(opener: &ExternalUrlOpener, url: &str) -> Result<(
 pub(super) fn sync_reader_metadata(host: &ReaderRef, renderer: &Rc<RefCell<GpuEmailRenderer>>) {
     let ui = host.ui();
     let renderer = renderer.borrow();
+    if renderer.has_document() {
+        let (loading, ready, failed, blocked) = renderer.resource_counts();
+        crate::open_timings::resources(loading, ready, failed, blocked);
+    }
     let reader = host.email();
     reader.set_zoom(renderer.zoom);
     reader.set_auto_fit(renderer.auto_fit);
