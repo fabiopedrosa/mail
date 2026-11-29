@@ -197,6 +197,9 @@ jobs:
       - name: Lint without warnings
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Validate translations
+        # Fork: the fork sends no translations, and its sidebar change
+        # would keep lang/flectar-mail.pot apart from upstream's.
+        if: github.repository == 'flectar/mail'
         shell: bash
         run: |
           cargo install slint-tr-extractor --version 1.19.0 --locked
