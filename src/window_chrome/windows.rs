@@ -18,7 +18,9 @@
 use super::{TitleBarAction, WindowFrame};
 use crate::{AppWindow, WindowChrome};
 use slint::ComponentHandle;
+use slint::winit_030::winit;
 use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::winit_030::winit::window::WindowAttributes;
 use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
@@ -29,21 +31,22 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+    GetAsyncKeyState, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_MENU,
 };
 use windows_sys::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, ABM_GETSTATE, ABS_AUTOHIDE,
     APPBARDATA, DefSubclassProc, RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GWL_STYLE, GetClassNameW, GetClientRect, GetWindowLongW, HCBT_CREATEWND, HHOOK,
-    HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsZoomed,
-    NCCALCSIZE_PARAMS, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE,
-    SM_CXPADDEDBORDER, SM_CYSIZEFRAME, SPI_SETCLIENTAREAANIMATION, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_CBT, WM_CREATE, WM_DESTROY, WM_DPICHANGED,
-    WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
-    WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SETTINGCHANGE, WM_SYSCOMMAND, WS_CAPTION,
+    CallNextHookEx, GWL_STYLE, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongW,
+    HCBT_CREATEWND, HHOOK, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT,
+    HTTOPRIGHT, IsIconic, IsWindowVisible, IsZoomed, NCCALCSIZE_PARAMS, PostMessageW, SC_CLOSE,
+    SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYSIZEFRAME,
+    SPI_SETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, SetWindowsHookExW,
+    UnhookWindowsHookEx, WH_CBT, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_MOUSEMOVE, WM_NCCALCSIZE,
+    WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP,
+    WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SETTINGCHANGE, WM_SYSCOMMAND, WS_CAPTION,
 };
 
 /// Window class that identifies the main window during creation.
@@ -311,6 +314,43 @@ pub(super) fn set_taskbar_badge(badge: Option<(u32, String)>) {
 pub(super) fn main_window() -> Option<HWND> {
     let hwnd = STATE.with(|state| state.hwnd.get());
     (!hwnd.is_null()).then_some(hwnd)
+}
+
+/// Bring `window` to the front with `SetForegroundWindow` alone. Winit's
+/// `focus_window` first sends a synthetic Alt press and release to get past
+/// the foreground lock; the press reaches the window as it gains focus and
+/// the release goes to the window it took over from, so Slint keeps Alt
+/// held and shortcuts without Alt, such as Delete, stop matching. A click on
+/// a notification or another launch already allows the app to come forward.
+/// False when Windows refused.
+pub(super) fn set_foreground(window: &winit::window::Window) -> bool {
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    // SAFETY: the handle belongs to a live winit window of this thread.
+    unsafe {
+        // Winit leaves hidden, minimized and foreground windows alone too.
+        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 || GetForegroundWindow() == hwnd {
+            return true;
+        }
+        SetForegroundWindow(hwnd) != 0
+    }
+}
+
+/// Tell Slint that Alt is up unless it is physically held, after winit's
+/// synthetic Alt press has reached `window` without its release.
+pub(super) fn release_stray_alt(window: &slint::Window) {
+    // SAFETY: reads the asynchronous state of one key; no pointers involved.
+    let held = unsafe { GetAsyncKeyState(i32::from(VK_MENU)) } < 0;
+    if !held {
+        window.dispatch_event(slint::platform::WindowEvent::KeyReleased {
+            text: slint::platform::Key::Alt.into(),
+        });
+    }
 }
 
 /// Full-screen windows have no caption style and keep default handling.

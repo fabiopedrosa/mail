@@ -491,8 +491,42 @@ pub(crate) fn focus(app: &AppWindow, activation_token: Option<String>) {
         }
         #[cfg(not(linux_desktop))]
         let _ = activation_token;
-        window.focus_window();
+        focus_native(&window, &app);
     });
+}
+
+/// How long winit's fallback focus takes to deliver its synthetic Alt press
+/// to the window, before Slint is told that Alt is up again.
+#[cfg(target_os = "windows")]
+const STRAY_ALT_DELAY: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// Raise and focus `native`, the native window of `component`. Windows does
+/// it without winit's synthetic Alt press, which left Slint holding Alt after
+/// a click on a new-mail notification so that Delete did nothing; where
+/// Windows refuses, winit's way runs and the stray Alt is released after.
+#[cfg(desktop)]
+pub(crate) fn focus_native<C: ComponentHandle + 'static>(
+    native: &winit::window::Window,
+    component: &C,
+) {
+    #[cfg(target_os = "windows")]
+    {
+        if windows::set_foreground(native) {
+            return;
+        }
+        native.focus_window();
+        let component = component.as_weak();
+        slint::Timer::single_shot(STRAY_ALT_DELAY, move || {
+            if let Some(component) = component.upgrade() {
+                windows::release_stray_alt(component.window());
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = component;
+        native.focus_window();
+    }
 }
 
 /// Prepare platform hooks before the main window is shown again. Hiding it
