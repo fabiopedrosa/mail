@@ -712,8 +712,8 @@ export component MailReadingPane inherits FocusScope {
     out property <string> key-diagnostics: KeyDiagnostics.flag("message-keys", root.message-keys)
         + " " + KeyDiagnostics.flag("draft", root.selected_is_draft)
         + " " + KeyDiagnostics.flag("local", LocalMailUi.selected)
-        + " " + KeyDiagnostics.flag("content-focus", email-focus.has-focus || reader-focus.has-focus
-            || plain-text-editor.has-focus || source-editor.has-focus);
+        + " " + KeyDiagnostics.flag("content-focus", email-focus.has-focus || reader-focus.has-focus)
+        + " " + KeyDiagnostics.flag("text-mode", root.text_mode || root.source_mode);
     KeyBinding {
         keys: Shortcuts.archive;
         enabled: root.message-keys && !root.selected_is_draft && !LocalMailUi.selected;
