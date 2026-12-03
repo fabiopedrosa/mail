@@ -31,7 +31,8 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_MENU,
+    GetAsyncKeyState, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL,
+    VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, ABM_GETSTATE, ABS_AUTOHIDE,
@@ -341,15 +342,32 @@ pub(super) fn set_foreground(window: &winit::window::Window) -> bool {
     }
 }
 
-/// Tell Slint that Alt is up unless it is physically held, after winit's
-/// synthetic Alt press has reached `window` without its release.
-pub(super) fn release_stray_alt(window: &slint::Window) {
+/// Tell Slint that every modifier the keyboard reports as up is released.
+/// Slint only clears its modifiers when a window loses focus, and a window
+/// closed to the tray is destroyed without losing it: a modifier held as it
+/// went, such as Control of Control+W, stayed held. Once the window was back
+/// Delete arrived as Control+Delete and did nothing until the window lost
+/// focus again. Winit's fallback focus leaves a stray Alt the same way.
+pub(super) fn release_modifiers_not_held(window: &slint::Window) {
+    use slint::platform::Key;
     // SAFETY: reads the asynchronous state of one key; no pointers involved.
-    let held = unsafe { GetAsyncKeyState(i32::from(VK_MENU)) } < 0;
-    if !held {
-        window.dispatch_event(slint::platform::WindowEvent::KeyReleased {
-            text: slint::platform::Key::Alt.into(),
-        });
+    let held = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
+    let modifiers: [(u16, &[Key]); 4] = [
+        (VK_CONTROL, &[Key::Control, Key::ControlR]),
+        (VK_SHIFT, &[Key::Shift, Key::ShiftR]),
+        (VK_MENU, &[Key::Alt]),
+        (VK_LWIN, &[Key::Meta, Key::MetaR]),
+    ];
+    for (virtual_key, keys) in modifiers {
+        let down = held(virtual_key) || (virtual_key == VK_LWIN && held(VK_RWIN));
+        if down {
+            continue;
+        }
+        for key in keys {
+            window.dispatch_event(slint::platform::WindowEvent::KeyReleased {
+                text: (*key).into(),
+            });
+        }
     }
 }
 

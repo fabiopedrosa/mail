@@ -314,6 +314,12 @@ fn register_desktop_events(app: &AppWindow) {
                 }
             }
             winit::event::WindowEvent::Focused(focused) => {
+                // A modifier held when the window last went away stays held
+                // in Slint unless the keyboard says otherwise.
+                #[cfg(target_os = "windows")]
+                if *focused {
+                    windows::release_modifiers_not_held(app.window());
+                }
                 let chrome = app.global::<WindowChrome>();
                 chrome.set_active(*focused);
                 if *focused {
@@ -594,7 +600,7 @@ pub(crate) fn focus_native<C: ComponentHandle + 'static>(
         let component = component.as_weak();
         slint::Timer::single_shot(STRAY_ALT_DELAY, move || {
             if let Some(component) = component.upgrade() {
-                windows::release_stray_alt(component.window());
+                windows::release_modifiers_not_held(component.window());
             }
         });
     }
