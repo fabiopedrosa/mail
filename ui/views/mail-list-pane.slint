@@ -1,3 +1,4 @@
+import { KeyDiagnostics } from "../key-diagnostics.slint";
 import { InfiniteScrollController } from "../components/infinite-scroll-controller.slint";
 import { HorizontalBox, ListView, VerticalBox } from "std-widgets.slint";
 import { EmailRow, ListAttachment, MailAttachments, MailDragApi, MailListEntry, MailListNavigation, MailNavigationTarget } from "../models.slint";
@@ -602,15 +603,20 @@ export component MailListPane inherits FocusScope {
     // cursor, else the open conversation; never on a row nothing points at.
     function act-on-messages(action: string) {
         if root.selection-mode {
+            KeyDiagnostics.note("list-act", action + " selection-mode");
             root.bulk_message_action(action);
             return;
         }
         let target = MailListNavigation.target(root.list_entries, root.keyboard-email-id, "current", 1);
-        if target.id < 0 { return; }
+        // Temporary diagnostics for Delete (ui/key-diagnostics.slint).
+        let detail = action + " target=" + target.id + " cursor=" + root.keyboard-email-id
+            + " " + KeyDiagnostics.flag("list-focus", list-keyboard.has-focus);
+        if target.id < 0 { KeyDiagnostics.note("list-act", detail + " skip=no-target"); return; }
         // Local mail has no archive or spam to move it to.
-        if (action == "archive" || action == "spam") && root.list_entries[target.entry_index].email.account_id == LocalMailUi.account-id { return; }
+        if (action == "archive" || action == "spam") && root.list_entries[target.entry_index].email.account_id == LocalMailUi.account-id { KeyDiagnostics.note("list-act", detail + " skip=local"); return; }
         let at-cursor = list-keyboard.has-focus && target.id == root.keyboard-email-id;
-        if !at-cursor && !root.list_entries[target.entry_index].email.selected { return; }
+        if !at-cursor && !root.list_entries[target.entry_index].email.selected { KeyDiagnostics.note("list-act", detail + " skip=not-at-cursor-or-open"); return; }
+        KeyDiagnostics.note("list-act", detail + " " + KeyDiagnostics.flag("at-cursor", at-cursor));
         let last = MailListNavigation.target(root.list_entries, target.id, "next", 1).id == target.id;
         root.message_action_for_email(target.id, action);
         // Move on as Rust does for the open conversation, so the next press

@@ -316,6 +316,14 @@ fn respond(app: &AppWindow, response: Response) {
     if act != Act::Open {
         return;
     }
+    crate::key_diagnostics::note(
+        "notification-click",
+        serde_json::json!({
+            "visible": app.window().is_visible(),
+            "minimized": app.window().is_minimized(),
+            "token": activation_token.is_some(),
+        }),
+    );
     crate::window_controller::activate(app, activation_token);
     if state.borrow().core.is_none() {
         // Opening it needs the mail store, which a click that started the

@@ -252,6 +252,7 @@ fn register_desktop_events(app: &AppWindow) {
         {
             app.global::<crate::ActionTooltip>().set_keyboard(true);
         }
+        log_key_diagnostics(event, modifiers.get());
         #[cfg(linux_desktop)]
         if let winit::event::WindowEvent::KeyboardInput { event, .. } = event
             && quit_key(&app, event, modifiers.get())
@@ -495,6 +496,76 @@ pub(crate) fn focus(app: &AppWindow, activation_token: Option<String>) {
     });
 }
 
+/// Temporary diagnostics for Delete (src/key_diagnostics.rs): the raw key,
+/// window focus and modifier changes as winit reports them.
+#[cfg(desktop)]
+fn log_key_diagnostics(
+    event: &winit::event::WindowEvent,
+    modifiers: winit::keyboard::ModifiersState,
+) {
+    use winit::keyboard::{Key, NamedKey};
+    let winit_modifiers = |state: winit::keyboard::ModifiersState| {
+        serde_json::json!({
+            "alt": state.alt_key(),
+            "ctrl": state.control_key(),
+            "shift": state.shift_key(),
+            "super": state.super_key(),
+        })
+    };
+    match event {
+        winit::event::WindowEvent::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } if event.logical_key == Key::Named(NamedKey::Delete) => {
+            crate::key_diagnostics::note(
+                "winit-delete",
+                serde_json::json!({
+                    "pressed": event.state.is_pressed(),
+                    "repeat": event.repeat,
+                    "synthetic": is_synthetic,
+                    "winit_modifiers": winit_modifiers(modifiers),
+                    "keyboard": crate::key_diagnostics::keyboard_modifiers(),
+                }),
+            );
+        }
+        winit::event::WindowEvent::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } if matches!(
+            event.logical_key,
+            Key::Named(NamedKey::Alt | NamedKey::Control | NamedKey::Shift | NamedKey::Super)
+        ) =>
+        {
+            crate::key_diagnostics::note(
+                "winit-modifier-key",
+                serde_json::json!({
+                    "key": format!("{:?}", event.logical_key),
+                    "pressed": event.state.is_pressed(),
+                    "synthetic": is_synthetic,
+                }),
+            );
+        }
+        winit::event::WindowEvent::ModifiersChanged(state) => {
+            crate::key_diagnostics::note(
+                "winit-modifiers",
+                serde_json::json!({ "winit_modifiers": winit_modifiers(state.state()) }),
+            );
+        }
+        winit::event::WindowEvent::Focused(focused) => {
+            crate::key_diagnostics::note(
+                "window-focused",
+                serde_json::json!({
+                    "focused": focused,
+                    "keyboard": crate::key_diagnostics::keyboard_modifiers(),
+                }),
+            );
+        }
+        _ => {}
+    }
+}
+
 /// How long winit's fallback focus takes to deliver its synthetic Alt press
 /// to the window, before Slint is told that Alt is up again.
 #[cfg(target_os = "windows")]
@@ -511,7 +582,12 @@ pub(crate) fn focus_native<C: ComponentHandle + 'static>(
 ) {
     #[cfg(target_os = "windows")]
     {
-        if windows::set_foreground(native) {
+        let foreground = windows::set_foreground(native);
+        crate::key_diagnostics::note(
+            "focus-native",
+            serde_json::json!({ "set_foreground": foreground }),
+        );
+        if foreground {
             return;
         }
         native.focus_window();

@@ -1,3 +1,4 @@
+import { KeyDiagnostics } from "../key-diagnostics.slint";
 import { HorizontalBox } from "std-widgets.slint";
 import { EmailLink, EmailRow, EmailTile, EmailReader, MailProfileRow, SidebarRow, MailLabelRow, MailListEntry, MessageDetails, ThreadMessageRow } from "../models.slint";
 import { LayoutMetrics, MotionSettings } from "../design-system.slint";
@@ -272,6 +273,21 @@ export component MailView inherits FocusScope {
         }
     }
     capture-key-pressed(event) => {
+        // Temporary diagnostics for Delete (ui/key-diagnostics.slint): where
+        // the key arrives and with which modifiers Slint thinks are held.
+        if event.text == Key.Delete {
+            KeyDiagnostics.note("mail-view", KeyDiagnostics.flag("alt", event.modifiers.alt)
+                + " " + KeyDiagnostics.flag("ctrl", event.modifiers.control)
+                + " " + KeyDiagnostics.flag("shift", event.modifiers.shift)
+                + " " + KeyDiagnostics.flag("meta", event.modifiers.meta)
+                + " " + KeyDiagnostics.flag("repeat", event.repeat)
+                + " " + KeyDiagnostics.flag("single-pane", root.single-pane)
+                + " page=" + root.compact-page
+                + " " + KeyDiagnostics.flag("has-selected", root.has_selected)
+                + " " + KeyDiagnostics.flag("list-focus", desktop-list-pane.keyboard-focused)
+                + " " + KeyDiagnostics.flag("compact-list-focus", compact-list-pane.keyboard-focused)
+                + " reader[" + desktop-reading-pane.key-diagnostics + "]");
+        }
         if event.modifiers.control || event.modifiers.meta || event.modifiers.alt { return reject; }
         if event.text == Key.Escape && root.single-pane && root.compact-page == "message"
             && !EmailReader.find-open && !ReaderUi.has_selection && !EmailReader.caret-mode {

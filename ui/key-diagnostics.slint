@@ -1,0 +1,9 @@
+// Temporary: why Delete sometimes does nothing. Each note becomes a line of
+// key-diagnostics.jsonl, next to open-timings.jsonl (src/key_diagnostics.rs).
+export global KeyDiagnostics {
+    callback note(event: string, detail: string);
+
+    public pure function flag(name: string, value: bool) -> string {
+        return name + "=" + (value ? "1" : "0");
+    }
+}
