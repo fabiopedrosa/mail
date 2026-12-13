@@ -151,6 +151,8 @@ pub use app_language::AppLanguage;
 mod number_format;
 mod privacy_consent;
 pub use privacy_consent::PrivacyConsent;
+mod key_diagnostics;
+mod open_timings;
 mod oauth_browser;
 mod older_encryption;
 mod open_messages;
@@ -789,6 +791,9 @@ struct InboxState {
     pending_selection_opens: bool,
     /// The row the next chosen mailbox opens (see [`mail_view_model::go_to`]).
     opens_next: Option<i32>,
+    /// Fork: the search the next mailbox opens with. Without one, choosing a
+    /// mailbox ends the search, so its list is the mailbox's.
+    query_next: Option<String>,
     /// The reader's message doesn't belong to the rows, as those took the
     /// place of another list's or mail was left since. They show in one step
     /// with the message they open.
@@ -1851,6 +1856,7 @@ impl InboxState {
             pending_selection: None,
             pending_selection_opens: false,
             opens_next: None,
+            query_next: None,
             new_list: false,
             restore_thread_message: None,
             checked_ids: HashSet::new(),
@@ -2711,6 +2717,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let sidebar = app.global::<SidebarNavigation>();
     sidebar.on_target(sidebar_navigation::target);
     sidebar.on_index(sidebar_navigation::index);
+    app.global::<KeyDiagnostics>().on_note(|event, detail| {
+        key_diagnostics::note(&event, serde_json::json!({ "detail": detail.as_str() }));
+    });
     app.global::<KeyboardKeys>().on_chord(keyboard_keys::chord);
     #[cfg(desktop)]
     label_keys::find_number_keys(&app.global::<NumberKeys>());
@@ -5089,7 +5098,11 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     let generation = body_generation.clone();
     let requests = body_requests.clone();
     app.global::<EmailReader>().on_ensure_body(move |id| {
+        let before = generation.get();
         mail_view_model::ensure_body(&body_state.borrow(), id, &pending, &generation, &requests);
+        if generation.get() != before && pending.get().is_some() {
+            open_timings::mark("load_requested");
+        }
     });
     let (mail_list_raw_tx, mail_list_rx) = bounded_ui_channel::<MailListUpdate>();
     let mail_list_tx = UiSender::new(
@@ -6003,6 +6016,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                                 &mut state,
                                 update.id,
                                 conversation,
+                            );
+                            open_timings::loaded(
+                                state
+                                    .conversation_messages
+                                    .get(state.conversation_selected_index)
+                                    .is_some_and(|message| message.body_pending),
+                            );
+                            open_timings::note(
+                                "thread_messages",
+                                state.conversation_messages.len(),
                             );
                         }
                         is_selected
@@ -8193,9 +8216,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
-        if let Err(error) =
-            perform_selected_action(&app, &state_for_action, &runtime_for_action, &action)
-        {
+        let result =
+            perform_selected_action(&app, &state_for_action, &runtime_for_action, &action);
+        key_diagnostics::note(
+            "open-action",
+            serde_json::json!({
+                "action": action.as_str(),
+                "error": result.as_ref().err(),
+            }),
+        );
+        if let Err(error) = result {
             app.set_render_status(UiMessage::detail("Message action failed: {}", error));
         }
     });
@@ -8225,14 +8255,23 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             message_files::save_chosen(targets);
             return;
         }
-        if let Err(error) = perform_mail_list_action(
+        let result = perform_mail_list_action(
             &app,
             &state_for_row_action,
             &runtime_for_row_action,
             id,
             &action,
             action != "delete_permanently",
-        ) {
+        );
+        key_diagnostics::note(
+            "row-action",
+            serde_json::json!({
+                "id": id,
+                "action": action.as_str(),
+                "error": result.as_ref().err(),
+            }),
+        );
+        if let Err(error) = result {
             app.set_render_status(UiMessage::detail("Message action failed: {}", error));
         }
     });

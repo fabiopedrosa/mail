@@ -50,6 +50,8 @@ pub(super) fn choose_mailbox(
     {
         let mut state = state.borrow_mut();
         state.set_scope(scope);
+        // Fork: choosing a mailbox ends the search, so its list is the mailbox's.
+        state.query = state.query_next.take().unwrap_or_default();
         state.pending_selection = state.opens_next.take();
         state.pending_selection_opens = state.pending_selection.is_some();
         state.restore_thread_message = None;
@@ -75,7 +77,7 @@ pub(super) fn go_to(
 ) {
     {
         let mut state = state.borrow_mut();
-        state.query = query.to_owned();
+        state.query_next = Some(query.to_owned());
         state.opens_next = row;
     }
     app.set_search_query(query.into());
@@ -605,6 +607,7 @@ pub(super) fn select_message(
         state.selected_id = Some(id);
         state.preview_closed = false;
     }
+    crate::open_timings::start(id, "list");
     let result = render_current(app, state, runtime);
     prefetch_neighbours(app, state, runtime);
     result
@@ -1570,6 +1573,9 @@ pub(super) fn select_thread_message(
             return Ok(());
         }
         state.conversation_selected_index = index;
+        if let Some(conversation) = state.conversation_owner_id {
+            crate::open_timings::start(conversation, "thread");
+        }
     }
     app.global::<ReaderUi>().set_text_mode(false);
     app.global::<ReaderUi>().set_source_mode(false);

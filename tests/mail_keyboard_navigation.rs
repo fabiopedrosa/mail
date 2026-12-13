@@ -1098,7 +1098,8 @@ fn delete_spares_a_message_that_was_not_chosen() {
     frame();
     row_text(ui.window(), 1);
     key(ui.window(), Key::Delete);
-    assert_eq!(*acted.borrow(), [(1, "trash".to_owned())]);
+    // Fork: Delete archives.
+    assert_eq!(*acted.borrow(), [(1, "archive".to_owned())]);
 }
 
 fn chord(
@@ -1166,12 +1167,15 @@ fn mail_shortcuts_act_on_what_has_focus() {
     assert_eq!(selected.get(), -1);
 
     // The list acts on the cursor row and moves on, as after a toolbar action.
+    // Fork: Delete archives and Shift+Delete trashes; A does nothing.
     key(ui.window(), "a");
+    assert!(take().is_empty(), "A is not Archive in the fork");
+    key(ui.window(), Key::Delete);
     assert_eq!(take(), [(1, "archive".to_owned())]);
     assert_eq!(selected.get(), 2, "the next message opens");
     key(ui.window(), "j");
     assert_eq!(take(), [(2, "spam".to_owned())]);
-    key(ui.window(), Key::Delete);
+    chord(ui.window(), Key::Shift, Key::Delete);
     assert_eq!(take(), [(3, "trash".to_owned())]);
     assert_eq!(selected.get(), 2, "the last row moves back instead");
     chord(ui.window(), Key::Shift, "A");
@@ -1183,7 +1187,7 @@ fn mail_shortcuts_act_on_what_has_focus() {
     ui.global::<MailLimitsUi>()
         .on_refused(move |_, _| told.set(true));
     archives_nothing(&ui, true);
-    key(ui.window(), "a");
+    key(ui.window(), Key::Delete);
     assert!(take().is_empty());
     assert_eq!(selected.get(), 2);
     assert!(!refused.get());
@@ -1191,25 +1195,25 @@ fn mail_shortcuts_act_on_what_has_focus() {
 
     put_in_trash(&ui, true);
     selected.set(-1);
-    key(ui.window(), Key::Delete);
+    chord(ui.window(), Key::Shift, Key::Delete);
     assert_eq!(take(), [(2, "delete_permanently".to_owned())]);
     assert_eq!(selected.get(), -1, "the cursor waits for the confirmation");
 
     // Together with mail that isn't in Trash, checked rows go there.
     ui.set_checked_count(2);
-    key(ui.window(), Key::Delete);
+    chord(ui.window(), Key::Shift, Key::Delete);
     assert_eq!(take(), [(-1, "trash".to_owned())]);
     let limits = ui.global::<MailLimitsUi>();
     limits.set_checked(MailLimits {
         deletes_for_good: true,
         ..Default::default()
     });
-    key(ui.window(), Key::Delete);
+    chord(ui.window(), Key::Shift, Key::Delete);
     assert_eq!(take(), [(-1, "delete_permanently".to_owned())]);
     limits.set_checked(MailLimits::default());
     put_in_trash(&ui, false);
 
-    key(ui.window(), "a");
+    key(ui.window(), Key::Delete);
     assert_eq!(
         take(),
         [(-1, "archive".to_owned())],
@@ -1220,10 +1224,10 @@ fn mail_shortcuts_act_on_what_has_focus() {
     // In the reader they act on the open conversation, as its toolbar does.
     key(ui.window(), Key::Return);
     key(ui.window(), "j");
-    key(ui.window(), Key::Delete);
+    chord(ui.window(), Key::Shift, Key::Delete);
     assert_eq!(take(), [(0, "spam".to_owned()), (0, "trash".to_owned())]);
     ui.set_draft(true);
-    key(ui.window(), "a");
+    key(ui.window(), Key::Delete);
     assert!(take().is_empty(), "drafts cannot be archived");
     ui.set_draft(false);
 
@@ -1320,20 +1324,21 @@ fn keys_leave_mail_where_its_folder_keeps_it() {
     ui.show().unwrap();
     ui.invoke_focus_list();
 
-    key(ui.window(), "a");
+    // Fork: Delete archives and Shift+Delete trashes.
     key(ui.window(), Key::Delete);
+    chord(ui.window(), Key::Shift, Key::Delete);
     assert!(take().is_empty());
     assert_eq!(refused.get(), 2);
     assert_eq!(selected.get(), -1, "the cursor stays on its row");
     // It may go to Spam, and from Trash it's for good, which this one allows.
     put_in_trash(&ui, true);
-    key(ui.window(), Key::Delete);
+    chord(ui.window(), Key::Shift, Key::Delete);
     assert_eq!(take(), [(1, "delete_permanently".to_owned())]);
     put_in_trash(&ui, false);
     key(ui.window(), "j");
     assert_eq!(take(), [(1, "spam".to_owned())]);
     assert_eq!(selected.get(), 2);
-    key(ui.window(), "a");
+    key(ui.window(), Key::Delete);
     assert_eq!(take(), [(2, "archive".to_owned())]);
     assert_eq!(refused.get(), 2);
 }

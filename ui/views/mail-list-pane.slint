@@ -1,4 +1,5 @@
 import { IgnoreMail } from "../ignored-mail.slint";
+import { KeyDiagnostics } from "../key-diagnostics.slint";
 import { InfiniteScrollController } from "../components/infinite-scroll-controller.slint";
 import { HorizontalBox, VerticalBox } from "std-widgets.slint";
 import { ListView } from "../scroll-view.slint";
@@ -755,23 +756,29 @@ export component MailListPane inherits FocusScope {
     // cursor, else the open conversation; never on a row nothing points at.
     function act-on-messages(key: string) {
         if root.selection-mode {
+            KeyDiagnostics.note("list-act", key + " selection-mode");
             root.bulk_message_action(MailLimitsUi.action-for(MailLimitsUi.checked, key));
             return;
         }
         let target = MailListNavigation.target(root.list_entries, root.keyboard-email-id, "current", 1);
-        if target.id < 0 { return; }
+        // Temporary diagnostics for Delete (ui/key-diagnostics.slint).
+        let detail = key + " target=" + target.id + " cursor=" + root.keyboard-email-id
+            + " " + KeyDiagnostics.flag("list-focus", list-keyboard.has-focus);
+        if target.id < 0 { KeyDiagnostics.note("list-act", detail + " skip=no-target"); return; }
         let email = root.list_entries[target.entry_index].email;
         let action = MailLimitsUi.action-for(email.limits, key);
         // Local mail has no archive or spam to move it to.
-        if (action == "archive" || action == "spam") && email.account_id == LocalMailUi.account-id { return; }
-        if action == "archive" && email.limits.archives_nothing { return; }
+        if (action == "archive" || action == "spam") && email.account_id == LocalMailUi.account-id { KeyDiagnostics.note("list-act", detail + " skip=local"); return; }
+        if action == "archive" && email.limits.archives_nothing { KeyDiagnostics.note("list-act", detail + " skip=archives-nothing"); return; }
         let at-cursor = list-keyboard.has-focus && target.id == root.keyboard-email-id;
-        if !at-cursor && !email.selected { return; }
+        if !at-cursor && !email.selected { KeyDiagnostics.note("list-act", detail + " skip=not-at-cursor-or-open"); return; }
         // Mail that stays in its folder keeps the cursor.
         if !MailLimitsUi.leaves(email.limits, action) {
+            KeyDiagnostics.note("list-act", detail + " skip=refused");
             MailLimitsUi.refused(target.id, action);
             return;
         }
+        KeyDiagnostics.note("list-act", detail + " " + KeyDiagnostics.flag("at-cursor", at-cursor));
         let last = MailListNavigation.target(root.list_entries, target.id, "next", 1).id == target.id;
         root.message_action_for_email(target.id, action);
         // Move on as Rust does for the open conversation, so the next press
