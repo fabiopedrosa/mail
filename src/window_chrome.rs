@@ -284,6 +284,7 @@ fn register_desktop_events(app: &AppWindow) {
         {
             app.global::<crate::ActionTooltip>().set_keyboard(true);
         }
+        log_key_diagnostics(event, modifiers.get());
         #[cfg(linux_desktop)]
         if let winit::event::WindowEvent::KeyboardInput { event, .. } = event
             && quit_key(&app, event, modifiers.get())
@@ -306,15 +307,23 @@ fn register_desktop_events(app: &AppWindow) {
             // Like the dimmed tabs, they wait while a dialog is open.
             winit::event::WindowEvent::KeyboardInput { event, .. }
                 if event.state.is_pressed()
-                    && app.global::<crate::TabsUi>().get_enabled()
                     && !app.global::<crate::ComposerUi>().get_modal()
                     && !app.get_calendar_editor_shown()
                     && !app.get_dialog_open() =>
             {
-                if let Some(command) = crate::tabs::shortcut(&event.logical_key, modifiers.get()) {
-                    app.global::<crate::TabsUi>()
-                        .invoke_command(command.key().into());
-                    return EventResult::PreventDefault;
+                match crate::tabs::shortcut(&event.logical_key, modifiers.get()) {
+                    Some(command) if app.global::<crate::TabsUi>().get_enabled() => {
+                        app.global::<crate::TabsUi>()
+                            .invoke_command(command.key().into());
+                        return EventResult::PreventDefault;
+                    }
+                    // Without tabs, Control+W closes the window, as Chrome
+                    // does with one tab left.
+                    Some(crate::tabs::Command::Close) if !event.repeat => {
+                        close(app.window());
+                        return EventResult::PreventDefault;
+                    }
+                    _ => {}
                 }
             }
             // A mouse's back button closes an open menu first, as a click
@@ -339,6 +348,12 @@ fn register_desktop_events(app: &AppWindow) {
                 }
             }
             winit::event::WindowEvent::Focused(focused) => {
+                // A modifier held when the window last went away stays held
+                // in Slint unless the keyboard says otherwise.
+                #[cfg(target_os = "windows")]
+                if *focused {
+                    windows::release_modifiers_not_held(app.window());
+                }
                 let chrome = app.global::<WindowChrome>();
                 chrome.set_active(*focused);
                 if !*focused {
@@ -523,8 +538,117 @@ pub(crate) fn focus(
         }
         #[cfg(not(linux_desktop))]
         let _ = activation_token;
-        window.focus_window();
+        focus_native(&window, &app);
     });
+}
+
+/// Temporary diagnostics for Delete (src/key_diagnostics.rs): the raw key,
+/// window focus and modifier changes as winit reports them.
+#[cfg(desktop)]
+fn log_key_diagnostics(
+    event: &winit::event::WindowEvent,
+    modifiers: winit::keyboard::ModifiersState,
+) {
+    use winit::keyboard::{Key, NamedKey};
+    let winit_modifiers = |state: winit::keyboard::ModifiersState| {
+        serde_json::json!({
+            "alt": state.alt_key(),
+            "ctrl": state.control_key(),
+            "shift": state.shift_key(),
+            "super": state.super_key(),
+        })
+    };
+    match event {
+        winit::event::WindowEvent::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } if event.logical_key == Key::Named(NamedKey::Delete) => {
+            crate::key_diagnostics::note(
+                "winit-delete",
+                serde_json::json!({
+                    "pressed": event.state.is_pressed(),
+                    "repeat": event.repeat,
+                    "synthetic": is_synthetic,
+                    "winit_modifiers": winit_modifiers(modifiers),
+                    "keyboard": crate::key_diagnostics::keyboard_modifiers(),
+                }),
+            );
+        }
+        winit::event::WindowEvent::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } if matches!(
+            event.logical_key,
+            Key::Named(NamedKey::Alt | NamedKey::Control | NamedKey::Shift | NamedKey::Super)
+        ) =>
+        {
+            crate::key_diagnostics::note(
+                "winit-modifier-key",
+                serde_json::json!({
+                    "key": format!("{:?}", event.logical_key),
+                    "pressed": event.state.is_pressed(),
+                    "synthetic": is_synthetic,
+                }),
+            );
+        }
+        winit::event::WindowEvent::ModifiersChanged(state) => {
+            crate::key_diagnostics::note(
+                "winit-modifiers",
+                serde_json::json!({ "winit_modifiers": winit_modifiers(state.state()) }),
+            );
+        }
+        winit::event::WindowEvent::Focused(focused) => {
+            crate::key_diagnostics::note(
+                "window-focused",
+                serde_json::json!({
+                    "focused": focused,
+                    "keyboard": crate::key_diagnostics::keyboard_modifiers(),
+                }),
+            );
+        }
+        _ => {}
+    }
+}
+
+/// How long winit's fallback focus takes to deliver its synthetic Alt press
+/// to the window, before Slint is told that Alt is up again.
+#[cfg(target_os = "windows")]
+const STRAY_ALT_DELAY: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// Raise and focus `native`, the native window of `component`. Windows does
+/// it without winit's synthetic Alt press, which left Slint holding Alt after
+/// a click on a new-mail notification so that Delete did nothing; where
+/// Windows refuses, winit's way runs and the stray Alt is released after.
+#[cfg(desktop)]
+pub(crate) fn focus_native<C: ComponentHandle + 'static>(
+    native: &winit::window::Window,
+    component: &C,
+) {
+    #[cfg(target_os = "windows")]
+    {
+        let foreground = windows::set_foreground(native);
+        crate::key_diagnostics::note(
+            "focus-native",
+            serde_json::json!({ "set_foreground": foreground }),
+        );
+        if foreground {
+            return;
+        }
+        native.focus_window();
+        let component = component.as_weak();
+        slint::Timer::single_shot(STRAY_ALT_DELAY, move || {
+            if let Some(component) = component.upgrade() {
+                windows::release_modifiers_not_held(component.window());
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = component;
+        native.focus_window();
+    }
 }
 
 /// Prepare platform hooks before the main window is shown again. Hiding it

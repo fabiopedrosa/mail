@@ -36,10 +36,11 @@ export global Shortcuts {
 
     in property <[Shortcut]> compose: [{ keys: @keys(Control + N) }];
     in property <[Shortcut]> search: [{ keys: @keys(Control + K) }, { keys: @keys(Slash), character: true }];
-    in property <[Shortcut]> archive: [{ keys: @keys(A), character: true }];
+    // Fork: Delete archives; trash moves to Shift+Delete.
+    in property <[Shortcut]> archive: [{ keys: @keys(Delete) }];
     in property <[Shortcut]> spam: [{ keys: @keys(J), character: true }];
     // Mac keyboards label Backspace "delete", and Apple Mail trashes with it.
-    in property <[Shortcut]> trash: KeyboardKeys.apple ? [{ keys: @keys(Backspace) }] : [{ keys: @keys(Delete) }];
+    in property <[Shortcut]> trash: KeyboardKeys.apple ? [{ keys: @keys(Backspace) }] : [{ keys: @keys(Shift + Delete) }];
     // Thunderbird's keys for replying and forwarding. On a Mac, Command-L
     // filters the mailbox in Apple Mail, which forwards with
     // Shift-Command-F. Elsewhere that key forwards too, as in Outlook on the

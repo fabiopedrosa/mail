@@ -1,3 +1,4 @@
+import { KeyDiagnostics } from "../key-diagnostics.slint";
 import { AccountMailPreferences } from "../components/account-mail-preferences.slint";
 import { PopupMenu, PopupMenuEntry, PopupMenuSpace } from "../components/popup-menu.slint";
 import { ZoomControls } from "../components/zoom-controls.slint";
@@ -1139,10 +1140,20 @@ export component MailReadingPane inherits FocusScope {
     pure function message-key(shortcut: Shortcut) -> bool {
         shortcut.character ? Shortcuts.single-keys : !EmailReader.find-open
     }
+    // Temporary diagnostics for Delete (ui/key-diagnostics.slint).
+    out property <string> key-diagnostics: KeyDiagnostics.flag("message-keys", root.message-keys)
+        + " " + KeyDiagnostics.flag("draft", root.selected_is_draft)
+        + " " + KeyDiagnostics.flag("local", LocalMailUi.selected)
+        + " " + KeyDiagnostics.flag("content-focus", email-focus.has-focus || reader-focus.has-focus)
+        + " " + KeyDiagnostics.flag("text-mode", root.text_mode || root.source_mode)
+        + " " + KeyDiagnostics.flag("find-open", EmailReader.find-open);
     for shortcut in Shortcuts.archive : KeyBinding {
         keys: shortcut.keys;
         enabled: root.message-keys && !root.selected_is_draft && !LocalMailUi.selected && root.message-key(shortcut);
-        activated => { root.message_action("archive"); }
+        activated => {
+            KeyDiagnostics.note("reader-archive", root.key-diagnostics);
+            root.message_action("archive");
+        }
     }
     for shortcut in Shortcuts.spam : KeyBinding {
         keys: shortcut.keys;

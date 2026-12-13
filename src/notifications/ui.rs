@@ -362,6 +362,14 @@ fn respond(app: &AppWindow, mut response: Response) {
     if response.act != Act::Open {
         return;
     }
+    crate::key_diagnostics::note(
+        "notification-click",
+        serde_json::json!({
+            "visible": app.window().is_visible(),
+            "minimized": app.window().is_minimized(),
+            "token": response.activation_token.is_some(),
+        }),
+    );
     if WINDOW.with_borrow(|window| window.as_ref().is_some_and(|w| w.waiting.is_some())) {
         // A launch that starts the mail database over (#948) opens no
         // window of its own for the click: the numbers its notification has

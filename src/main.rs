@@ -118,6 +118,8 @@ pub use app_language::AppLanguage;
 mod number_format;
 mod privacy_consent;
 pub use privacy_consent::PrivacyConsent;
+mod key_diagnostics;
+mod open_timings;
 mod oauth_browser;
 mod open_messages;
 pub mod pdf_preview;
@@ -2243,6 +2245,9 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     look::windows::follow(&app);
     app.global::<MailListNavigation>()
         .on_target(mail_navigation::target);
+    app.global::<KeyDiagnostics>().on_note(|event, detail| {
+        key_diagnostics::note(&event, serde_json::json!({ "detail": detail.as_str() }));
+    });
     app.global::<KeyboardKeys>().on_chord(keyboard_keys::chord);
     if let Some(width) = startup_presentation.workspace_list_pane_width {
         app.set_workspace_list_pane_width(width as f32);
@@ -4497,6 +4502,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             let next = generation.get().wrapping_add(1);
             generation.set(next);
             pending.set(Some((request_id, selected_message_id, next)));
+            open_timings::mark("load_requested");
             row.html = None;
             row.text = None;
             requests.send_replace(Some((next, (core, row, selected_message_id))));
@@ -5446,6 +5452,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                                 .conversation_messages
                                 .iter()
                                 .any(|message| message.body_pending);
+                            open_timings::loaded(
+                                state
+                                    .conversation_messages
+                                    .get(state.conversation_selected_index)
+                                    .is_some_and(|message| message.body_pending),
+                            );
+                            open_timings::note(
+                                "thread_messages",
+                                state.conversation_messages.len(),
+                            );
                             if let Some(current) = state
                                 .messages
                                 .iter_mut()
@@ -7514,9 +7530,16 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
-        if let Err(error) =
-            perform_selected_action(&app, &state_for_action, &runtime_for_action, &action)
-        {
+        let result =
+            perform_selected_action(&app, &state_for_action, &runtime_for_action, &action);
+        key_diagnostics::note(
+            "open-action",
+            serde_json::json!({
+                "action": action.as_str(),
+                "error": result.as_ref().err(),
+            }),
+        );
+        if let Err(error) = result {
             app.set_render_status(UiMessage::detail("Message action failed: {}", error));
         }
     });
@@ -7528,14 +7551,23 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
-        if let Err(error) = perform_mail_list_action(
+        let result = perform_mail_list_action(
             &app,
             &state_for_row_action,
             &runtime_for_row_action,
             id,
             &action,
             action != "delete_permanently",
-        ) {
+        );
+        key_diagnostics::note(
+            "row-action",
+            serde_json::json!({
+                "id": id,
+                "action": action.as_str(),
+                "error": result.as_ref().err(),
+            }),
+        );
+        if let Err(error) = result {
             app.set_render_status(UiMessage::detail("Message action failed: {}", error));
         }
     });
@@ -9096,6 +9128,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
             // An unknown key cannot come from the sidebar; keep the inbox
             // reachable rather than presenting a list for no mailbox.
             state.set_scope(scope);
+            // Fork: choosing a mailbox ends the search, so its list is the mailbox's.
+            state.query.clear();
             state.pending_selection = None;
             state.pending_selection_opens = false;
             state.restore_thread_message = None;
