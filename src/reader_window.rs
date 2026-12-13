@@ -366,7 +366,7 @@ fn bring_forward(window: &ReaderWindow) {
         native.set_minimized(false);
     }
     let _ = window.show();
-    let _ = native.with_winit_window(|window| window.focus_window());
+    let _ = native.with_winit_window(|native| crate::window_chrome::focus_native(native, window));
 }
 
 /// Whether window `id` waits to mark its conversation read.

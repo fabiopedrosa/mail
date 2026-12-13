@@ -475,6 +475,14 @@ pub(super) fn register(
             return;
         };
         while let Ok(mut result) = action_results.try_recv() {
+            crate::key_diagnostics::note(
+                "action-done",
+                serde_json::json!({
+                    "ids": &result.ids,
+                    "completed": &result.completed,
+                    "error": &result.error,
+                }),
+            );
             let same_view = {
                 let mut state = action_state.borrow_mut();
                 let work = state.mail_work.as_mut().unwrap();

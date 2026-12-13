@@ -23,7 +23,9 @@
 use super::{TitleBarAction, WindowFrame};
 use crate::{AppWindow, WindowChrome};
 use slint::ComponentHandle;
+use slint::winit_030::winit;
 use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::winit_030::winit::window::WindowAttributes;
 use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
@@ -34,22 +36,24 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+    GetAsyncKeyState, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL,
+    VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, ABM_GETSTATE, ABS_AUTOHIDE,
     APPBARDATA, DefSubclassProc, RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GWL_STYLE, GetClassNameW, GetClientRect, GetWindowLongW, GetWindowRect,
-    HCBT_CREATEWND, HHOOK, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP, HTTOPLEFT,
-    HTTOPRIGHT, IsIconic, IsZoomed, NCCALCSIZE_PARAMS, PostMessageW, SC_CLOSE, SC_MAXIMIZE,
-    SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYSIZEFRAME, SPI_SETCLIENTAREAANIMATION,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
-    SetWindowPos, SetWindowsHookExW, UnhookWindowsHookEx, WH_CBT, WINDOWPOS, WM_CREATE, WM_DESTROY,
-    WM_DPICHANGED, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
-    WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SETTINGCHANGE,
-    WM_SYSCOMMAND, WM_WINDOWPOSCHANGING, WS_CAPTION,
+    CallNextHookEx, GWL_STYLE, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongW,
+    GetWindowRect, HCBT_CREATEWND, HHOOK, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HTTOP,
+    HTTOPLEFT, HTTOPRIGHT, IsIconic, IsWindowVisible, IsZoomed, NCCALCSIZE_PARAMS, PostMessageW,
+    SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYSIZEFRAME,
+    SPI_SETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, SetWindowsHookExW,
+    UnhookWindowsHookEx, WH_CBT, WINDOWPOS, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_MOUSEMOVE,
+    WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
+    WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SETTINGCHANGE, WM_SYSCOMMAND,
+    WM_WINDOWPOSCHANGING, WS_CAPTION,
 };
 
 /// Window class that identifies the main window during creation.
@@ -321,6 +325,60 @@ pub(super) fn set_taskbar_badge(badge: Option<(u32, String)>) {
 pub(super) fn main_window() -> Option<HWND> {
     let hwnd = STATE.with(|state| state.hwnd.get());
     (!hwnd.is_null()).then_some(hwnd)
+}
+
+/// Bring `window` to the front with `SetForegroundWindow` alone. Winit's
+/// `focus_window` first sends a synthetic Alt press and release to get past
+/// the foreground lock; the press reaches the window as it gains focus and
+/// the release goes to the window it took over from, so Slint keeps Alt
+/// held and shortcuts without Alt, such as Delete, stop matching. A click on
+/// a notification or another launch already allows the app to come forward.
+/// False when Windows refused.
+pub(super) fn set_foreground(window: &winit::window::Window) -> bool {
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
+    let hwnd = handle.hwnd.get() as HWND;
+    // SAFETY: the handle belongs to a live winit window of this thread.
+    unsafe {
+        // Winit leaves hidden, minimized and foreground windows alone too.
+        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 || GetForegroundWindow() == hwnd {
+            return true;
+        }
+        SetForegroundWindow(hwnd) != 0
+    }
+}
+
+/// Tell Slint that every modifier the keyboard reports as up is released.
+/// Slint only clears its modifiers when a window loses focus, and a window
+/// closed to the tray is destroyed without losing it: a modifier held as it
+/// went, such as Control of Control+W, stayed held. Once the window was back
+/// Delete arrived as Control+Delete and did nothing until the window lost
+/// focus again. Winit's fallback focus leaves a stray Alt the same way.
+pub(super) fn release_modifiers_not_held(window: &slint::Window) {
+    use slint::platform::Key;
+    // SAFETY: reads the asynchronous state of one key; no pointers involved.
+    let held = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
+    let modifiers: [(u16, &[Key]); 4] = [
+        (VK_CONTROL, &[Key::Control, Key::ControlR]),
+        (VK_SHIFT, &[Key::Shift, Key::ShiftR]),
+        (VK_MENU, &[Key::Alt]),
+        (VK_LWIN, &[Key::Meta, Key::MetaR]),
+    ];
+    for (virtual_key, keys) in modifiers {
+        let down = held(virtual_key) || (virtual_key == VK_LWIN && held(VK_RWIN));
+        if down {
+            continue;
+        }
+        for key in keys {
+            window.dispatch_event(slint::platform::WindowEvent::KeyReleased {
+                text: (*key).into(),
+            });
+        }
+    }
 }
 
 /// Full-screen windows have no caption style and keep default handling.

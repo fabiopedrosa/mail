@@ -1606,7 +1606,7 @@ impl ComposeSession {
                 if let Some(window) = weak.upgrade()
                     && let Ok(native) = window.window().winit_window().await
                 {
-                    native.focus_window();
+                    crate::window_chrome::focus_native(&native, &window);
                 }
             });
         }

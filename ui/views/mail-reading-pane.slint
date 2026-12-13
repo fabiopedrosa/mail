@@ -1,3 +1,4 @@
+import { KeyDiagnostics } from "../key-diagnostics.slint";
 import { AccountMailPreferences } from "../components/account-mail-preferences.slint";
 import { PopupMenu, PopupMenuEntry, PopupMenuSpace } from "../components/popup-menu.slint";
 import { ZoomControls } from "../components/zoom-controls.slint";
@@ -794,7 +795,7 @@ export component MailReadingPane inherits FocusScope {
         { id: "translate", title: Translation.state == "shown" ? @tr("Show original") : @tr("Translate message"), icon: @image-url("../icons/lucide/outline/languages.svg"), group: 3, hidden: root.menu-draft },
         { id: "summarize", title: @tr("Summarize conversation"), icon: @image-url("../icons/lucide/outline/sparkles.svg"), group: 3, hidden: root.menu-draft },
         { id: "read", title: root.selected_unread ? @tr("Mark as read") : @tr("Mark as unread"), icon: root.selected_unread ? @image-url("../icons/lucide/outline/mail-open.svg") : @image-url("../icons/lucide/outline/mail.svg"), shortcut: Shortcuts.single-keys ? KeyboardKeys.text(Shortcuts.toggle-read) : KeyboardKeys.apple ? KeyboardKeys.text(Shortcuts.toggle-read-alternate) : "", group: 4, hidden: root.menu-draft },
-        { id: "archive", title: @tr("Archive"), icon: @image-url("../icons/lucide/outline/archive.svg"), shortcut: Shortcuts.single-keys ? KeyboardKeys.text(Shortcuts.archive) : "", group: 4, hidden: root.menu-draft || root.menu-local },
+        { id: "archive", title: @tr("Archive"), icon: @image-url("../icons/lucide/outline/archive.svg"), shortcut: KeyboardKeys.text(Shortcuts.archive), group: 4, hidden: root.menu-draft || root.menu-local },
         { id: SnoozeUi.view ? "unsnooze" : "snooze", title: SnoozeUi.view ? @tr("Unsnooze") : @tr("Snooze…"), icon: @image-url("../icons/lucide/outline/alarm-clock.svg"), group: 4, hidden: root.menu-draft || root.menu-local },
         { id: "remind", title: ReminderUi.open-remind-time != "" ? @tr("Change reminder…") : @tr("Remind me if no reply…"), icon: @image-url("../icons/lucide/outline/bell.svg"), group: 4, hidden: root.menu-draft || root.menu-local, disabled: !ReminderUi.can-remind },
         { id: "move", title: @tr("Move to…"), icon: @image-url("../icons/lucide/outline/folder-move.svg"), shortcut: KeyboardKeys.text(Shortcuts.move-to), group: 4, hidden: root.menu-draft },
@@ -1046,10 +1047,19 @@ export component MailReadingPane inherits FocusScope {
     // Message shortcuts act on the open conversation, as its toolbar does,
     // but not behind a dialog the reader shows.
     private property <bool> message-keys: root.has_selected && !root.rendering_info_open && !root.label-editor-open;
+    // Temporary diagnostics for Delete (ui/key-diagnostics.slint).
+    out property <string> key-diagnostics: KeyDiagnostics.flag("message-keys", root.message-keys)
+        + " " + KeyDiagnostics.flag("draft", root.selected_is_draft)
+        + " " + KeyDiagnostics.flag("local", LocalMailUi.selected)
+        + " " + KeyDiagnostics.flag("content-focus", email-focus.has-focus || reader-focus.has-focus)
+        + " " + KeyDiagnostics.flag("text-mode", root.text_mode || root.source_mode);
     KeyBinding {
         keys: Shortcuts.archive;
-        enabled: Shortcuts.single-keys && root.message-keys && !root.selected_is_draft && !LocalMailUi.selected;
-        activated => { root.message_action("archive"); }
+        enabled: root.message-keys && !root.selected_is_draft && !LocalMailUi.selected;
+        activated => {
+            KeyDiagnostics.note("reader-archive", root.key-diagnostics);
+            root.message_action("archive");
+        }
     }
     KeyBinding {
         keys: Shortcuts.spam;
