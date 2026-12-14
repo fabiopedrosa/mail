@@ -266,17 +266,8 @@ jobs:
           - name: Windows
             runner: windows-2025
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
-          # Fork: no macOS or iOS lint. The fork ships only the Windows build,
-          # and macos-15 runners often go unassigned.
-          - name: Android
-            runner: ubuntu-24.04
-            target: aarch64-linux-android
-            # The shared application is a path dependency of this separate
-            # workspace, so `-- -D warnings` alone would not cover it.
-            command: >-
-              RUSTFLAGS="-D warnings"
-              cargo clippy --manifest-path platform/android/Cargo.toml --locked
-              --target aarch64-linux-android -- -D warnings
+          # Fork: Windows only. The fork ships only the Windows build, so no
+          # macOS, iOS or Android lint (macos-15 runners often go unassigned).
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -342,7 +333,8 @@ jobs:
           fi
 
   optional-embeddings:
-    if: github.event_name != 'schedule'
+    # Fork: Windows only; this job runs on Linux.
+    if: github.event_name != 'schedule' && github.repository == 'flectar/mail'
     name: Optional embedding runtime
     runs-on: ubuntu-24.04
     steps:
@@ -368,7 +360,8 @@ jobs:
         run: cargo test -p flectar-mail-core --lib --locked --features local-embeddings
 
   flatpak-secrets:
-    if: github.event_name != 'schedule'
+    # Fork: Windows only; the fork ships no Flatpak.
+    if: github.event_name != 'schedule' && github.repository == 'flectar/mail'
     # The Flatpak keeps credentials in a file sealed with a key from the
     # Secret portal (src/flatpak_secrets.rs). Only a real portal backend shows
     # that this works without keyring access, as on Flathub, and that older
