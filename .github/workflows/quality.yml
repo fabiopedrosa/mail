@@ -266,16 +266,8 @@ jobs:
           - name: Windows
             runner: windows-2025
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
-          # Fork: no macOS lint. The fork ships only the Windows build, and
-          # macos-15 runners often go unassigned.
-          - name: iOS
-            runner: macos-15
-            target: aarch64-apple-ios
-            # The app's deployment target (platform/ios/project.yml).
-            command: >-
-              IPHONEOS_DEPLOYMENT_TARGET=17.0
-              cargo clippy --locked --target aarch64-apple-ios --bin flectar-mail
-              --no-default-features --features remote-content,ios -- -D warnings
+          # Fork: no macOS or iOS lint. The fork ships only the Windows build,
+          # and macos-15 runners often go unassigned.
           - name: Android
             runner: ubuntu-24.04
             target: aarch64-linux-android
