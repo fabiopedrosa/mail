@@ -266,9 +266,8 @@ jobs:
           - name: Windows
             runner: windows-2025
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
-          - name: macOS
-            runner: macos-15
-            command: cargo clippy --workspace --all-targets --locked -- -D warnings
+          # Fork: no macOS lint. The fork ships only the Windows build, and
+          # macos-15 runners often go unassigned.
           - name: iOS
             runner: macos-15
             target: aarch64-apple-ios
