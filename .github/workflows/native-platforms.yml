@@ -69,10 +69,8 @@ on:
       - "scripts/stage-pdfium.py"
       - "scripts/test-pdf-preview.py"
       - "scripts/test-rpm.sh"
-  # Packages main every night with the jobs a pull request runs. Off the
-  # hour, when GitHub is least likely to delay or drop a scheduled run.
-  schedule:
-    - cron: "43 2 * * *"
+  # Fork: no nightly packaging. The fork builds Windows when dispatched,
+  # and upstream's nightly run builds only Linux packages.
   push:
     tags:
       - "v*.*.*"
