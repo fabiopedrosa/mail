@@ -75,14 +75,8 @@ on:
       - "scripts/stage-pdfium.py"
       - "scripts/test-pdf-preview.py"
       - "scripts/test-rpm.sh"
-  # Packages main every night with the jobs a pull request runs, and runs the
-  # Android emulator tests. Sunday's run also builds the Mac and iPhone apps,
-  # which hold every Mac we get for hours, so a build that no longer works
-  # shows before a release does. Their jobs know that run by its cron line. Off
-  # the hour, when GitHub is least likely to delay or drop a scheduled run.
-  schedule:
-    - cron: "43 2 * * 1-6"
-    - cron: "43 2 * * 0"
+  # Fork: no scheduled packaging. The fork builds Windows when dispatched, and
+  # upstream's nightly runs build Linux packages, Android tests and Mac apps.
   push:
     tags:
       - "v*.*.*"

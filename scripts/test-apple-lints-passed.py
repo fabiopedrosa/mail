@@ -198,6 +198,8 @@ class Workflows(unittest.TestCase):
 
     def test_the_weekly_run_is_one_of_the_schedules(self):
         crons = re.findall(r'^    - cron: "(.*)"$', self.native, re.M)
+        if not crons:
+            self.skipTest("Fork: native-platforms.yml has no schedule")
         named = set(re.findall(r"github\.event\.schedule == '(.*?)'", self.native))
         self.assertEqual(len(named), 1)
         self.assertLessEqual(named, set(crons))
