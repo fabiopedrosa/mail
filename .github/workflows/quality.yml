@@ -430,7 +430,9 @@ jobs:
     # targets every time. A pull request runs apple-lints.yml by itself, and
     # only when it changes Apple code or the build. The merge queue is the last
     # check before main, so it never leaves them out.
-    if: github.event_name != 'pull_request' && github.event_name != 'schedule'
+    # Fork: no Apple lints. The fork ships only the Windows build, and
+    # macos-15 runners often go unassigned.
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.repository == 'flectar/mail'
     name: Apple lints
     uses: ./.github/workflows/apple-lints.yml
     permissions:
