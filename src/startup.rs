@@ -2823,7 +2823,8 @@ mod warm_start_tests {
                 .map(|shortcut| shortcut.keys.to_parts().map(str::to_owned).collect())
                 .collect()
         };
-        assert_eq!(parts(shortcuts.get_archive()), [["a"]]);
+        // Fork: Delete archives, so it is the default here.
+        assert_eq!(parts(shortcuts.get_archive()), [["\u{7f}"]]);
         let here = crate::shortcuts::system();
         let other = if here == "windows" {
             "linux"
@@ -2850,7 +2851,7 @@ mod warm_start_tests {
 
         // Gone from the settings, the change gives way to the defaults.
         harness.apply(&Settings::default(), SettingsChange::Synced);
-        assert_eq!(parts(shortcuts.get_archive()), [["a"]]);
+        assert_eq!(parts(shortcuts.get_archive()), [["\u{7f}"]]);
     }
 
     #[test]
