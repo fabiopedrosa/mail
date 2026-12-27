@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   listing:
+    # Fork: only upstream has a Google Play listing.
+    if: github.repository == 'flectar/mail'
     name: Google Play store listing
     runs-on: ubuntu-24.04
     environment: google-play
