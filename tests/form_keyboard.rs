@@ -1203,7 +1203,8 @@ fn a_template_from_a_message_gives_the_focus_back() {
     let app = App::new();
     let template = app.app.global::<TemplateForm>();
     for changed in [false, true] {
-        app.tab_to("Calendar");
+        // Fork: the rail has no Calendar, so Files stands in for it.
+        app.tab_to("Files");
         let opener = app.focused();
         template_from_message(&app);
         app.settle();
@@ -1484,7 +1485,8 @@ fn an_earlier_form_leaves_nothing_behind() {
     };
 
     // A control that shows in Settings too opened a form over mail.
-    app.tab_to("Calendar");
+    // Fork: the rail has no Calendar, so Files stands in for it.
+    app.tab_to("Files");
     let search = app.app.global::<SavedSearchUi>();
     search.set_stage("save".into());
     app.settle();
@@ -1500,7 +1502,7 @@ fn an_earlier_form_leaves_nothing_behind() {
     app.reset();
 
     // Nothing has the focus as a form opens.
-    app.tab_to("Calendar");
+    app.tab_to("Files");
     let rail = app.focused().unwrap();
     search.set_stage("save".into());
     app.settle();
@@ -2289,7 +2291,8 @@ fn a_preview_gives_the_keyboard_back() {
     let app = App::new();
     let attachments = app.app.global::<MailAttachments>();
     attachments.set_name("plan.zip".into());
-    app.tab_to("Calendar");
+    // Fork: the rail has no Calendar, so Files stands in for it.
+    app.tab_to("Files");
     let before = app.focused();
     for phone in [false, true] {
         app.app.global::<FormFocus>().set_on_screen_keyboard(phone);
@@ -2989,13 +2992,14 @@ fn menu_keeps_the_keys(app: App) {
     for size in [900, 1320, 900] {
         width(&app, size);
         assert_eq!(menus(), 1, "at {size}");
-        app.key("a");
+        // Fork: Delete archives, and A does nothing.
+        app.key(Key::Delete);
         assert_eq!(done.take(), Vec::<String>::new(), "at {size}");
     }
     app.key(Key::Escape);
     assert_eq!(menus(), 0);
     width(&app, 900);
-    app.key("a");
+    app.key(Key::Delete);
     assert_eq!(done.take().len(), 1, "the page has the keys again");
     app.app.hide().unwrap();
 }
@@ -3008,7 +3012,8 @@ fn no_key_reaches_a_view_beneath_something() {
     app.key(Key::DownArrow);
     let list = app.focused().unwrap();
     done.take();
-    app.key("a");
+    // Fork: Delete archives, and A does nothing.
+    app.key(Key::Delete);
     assert_eq!(done.take().len(), 1, "keys act on the mail");
     let focus_list = || {
         WindowInner::from_pub(app.app.window()).set_focus_item(

@@ -1383,7 +1383,8 @@ fn an_opened_message_takes_the_focus_once_it_shows() {
     key(ui.window(), Key::Return);
     assert_eq!(selected.take(), [1]);
     becomes(false);
-    key(ui.window(), "a");
+    // Fork: Delete archives, and A does nothing.
+    key(ui.window(), Key::Delete);
     assert_eq!(acted.replace(-1), 0, "the message has the focus");
 
     // Going on in the list before that leaves the focus there.
@@ -1393,7 +1394,7 @@ fn an_opened_message_takes_the_focus_once_it_shows() {
     key(ui.window(), Key::DownArrow);
     assert_eq!(selected.take(), [1, 2]);
     becomes(false);
-    key(ui.window(), "a");
+    key(ui.window(), Key::Delete);
     assert_eq!(acted.replace(-1), 2, "the list has the focus");
     selected.take();
 
@@ -2457,7 +2458,8 @@ fn both_orders(changes: &[Change]) -> impl Iterator<Item = (&'static str, Change
 fn another_layout_leaves_the_cursor_in_what_lies_over_the_mail() {
     let mail = Mail::new();
     let ui = &mail.ui;
-    key(ui.window(), "a");
+    // Fork: Delete archives, and A does nothing.
+    key(ui.window(), slint::platform::Key::Delete);
     assert_eq!(mail.done().len(), 1, "keys act on mail");
     ui.set_covered(true);
     mail.settle();
@@ -2476,7 +2478,7 @@ fn another_layout_leaves_the_cursor_in_what_lies_over_the_mail() {
     mail.settle();
     ui.set_covered(false);
     mail.settle();
-    key(ui.window(), "a");
+    key(ui.window(), slint::platform::Key::Delete);
     assert_eq!(mail.done().len(), 1, "the page has the keys again");
     assert_eq!(ui.get_written(), written.as_str());
 }
