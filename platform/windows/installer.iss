@@ -43,7 +43,9 @@ SolidCompression=yes
 ; than either file. The Windows job checks that it still is. Setup then
 ; takes this much memory while it installs, and the compiler, a 32-bit
 ; program, compresses in a process of its own to have the memory.
-LZMADictionarySize=262144
+; Fork: 384 MB instead of 256 MB, which the app has outgrown. LZMA2 rounds
+; anything between the two up to this.
+LZMADictionarySize=393216
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
 CloseApplications=yes
